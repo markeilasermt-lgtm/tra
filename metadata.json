@@ -1,0 +1,6 @@
+{
+  "name": "Transpositor de Cifras",
+  "description": "Ferramenta para alterar e transpor o tom de cifras musicais automaticamente com formatação legível.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
