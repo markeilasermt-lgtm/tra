@@ -12,6 +12,7 @@ import {
   ExternalLink,
   ChevronRight
 } from 'lucide-react';
+import { fetchCifraSong } from '../utils/cifraClubImporter';
 
 interface CifraClubImportModalProps {
   isOpen: boolean;
@@ -63,7 +64,7 @@ export const CifraClubImportModal: React.FC<CifraClubImportModalProps> = ({
     const query = searchQuery.trim();
     if (!query) return;
 
-    // If query looks like a link, fetch it directly
+    // If query looks like a link or path, fetch it directly
     if (query.includes('cifraclub.com.br') || query.startsWith('http://') || query.startsWith('https://') || query.startsWith('www.')) {
       handleFetchUrl(query);
       return;
@@ -76,25 +77,47 @@ export const CifraClubImportModal: React.FC<CifraClubImportModalProps> = ({
     try {
       const res = await fetch(`/api/cifraclub/search?q=${encodeURIComponent(query)}`);
       const text = await res.text();
-      let data: any = {};
-      try {
-        data = JSON.parse(text);
-      } catch {
-        throw new Error('Falha na resposta do servidor. Tente colar o link direto da cifra.');
+      let data: any = null;
+      if (text.trim().startsWith('{')) {
+        try {
+          data = JSON.parse(text);
+        } catch {}
       }
 
-      if (!res.ok) {
-        throw new Error(data.error || 'Erro ao realizar busca no CifraClub');
-      }
-
-      if (data.results && data.results.length > 0) {
+      if (data && res.ok && data.results && data.results.length > 0) {
         setSearchResults(data.results);
       } else {
-        setErrorMsg('Nenhuma cifra encontrada para este termo. Tente colar o link direto da página do CifraClub.');
+        // Fallback for static hosting / no search endpoint
+        const words = query.toLowerCase().split(/\s+/);
+        const slugified = query.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+        const fallbackResults: SearchResult[] = [];
+
+        if (words.length >= 2) {
+          const artist = words[0];
+          const song = words.slice(1).join('-');
+          fallbackResults.push({
+            title: query,
+            artist: words[0].toUpperCase(),
+            url: `https://www.cifraclub.com.br/${artist}/${song}/`
+          });
+        }
+        fallbackResults.push({
+          title: query,
+          artist: 'CifraClub',
+          url: `https://www.cifraclub.com.br/${slugified}/`
+        });
+
+        setSearchResults(fallbackResults);
       }
     } catch (err: any) {
-      console.error(err);
-      setErrorMsg(err.message || 'Falha na conexão. Tente colar o link direto da cifra.');
+      console.error('Search error:', err);
+      // Fallback link creation
+      const slugified = query.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+      setSearchResults([{
+        title: query,
+        artist: 'CifraClub',
+        url: `https://www.cifraclub.com.br/${slugified}/`
+      }]);
     } finally {
       setIsSearching(false);
     }
@@ -108,33 +131,22 @@ export const CifraClubImportModal: React.FC<CifraClubImportModalProps> = ({
     setSuccessMsg(null);
 
     try {
-      const res = await fetch(`/api/cifraclub/fetch?url=${encodeURIComponent(targetUrl)}`);
-      const text = await res.text();
-      let data: any = {};
-      try {
-        data = JSON.parse(text);
-      } catch {
-        throw new Error('Não foi possível processar a cifra desse link. Verifique se o link está correto.');
-      }
+      const songData = await fetchCifraSong(targetUrl);
 
-      if (!res.ok) {
-        throw new Error(data.error || 'Não foi possível carregar a cifra deste link.');
-      }
-
-      setSuccessMsg(`"${data.title}" importada com sucesso!`);
+      setSuccessMsg(`"${songData.title}" importada com sucesso!`);
 
       setTimeout(() => {
         onImportSuccess({
-          title: data.title,
-          artist: data.artist,
-          key: data.key,
-          cifra: data.cifra,
+          title: songData.title,
+          artist: songData.artist,
+          key: songData.key,
+          cifra: songData.cifra,
         });
         onClose();
       }, 500);
     } catch (err: any) {
       console.error(err);
-      setErrorMsg(err.message || 'Erro ao importar cifra do CifraClub.');
+      setErrorMsg(err.message || 'Erro ao importar cifra do CifraClub. Verifique se o link está correto.');
     } finally {
       setIsImporting(false);
       setImportingUrl(null);
