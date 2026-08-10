@@ -60,14 +60,21 @@ export const CifraClubImportModal: React.FC<CifraClubImportModalProps> = ({
   // Handle CifraClub Search
   const handleSearch = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!searchQuery.trim()) return;
+    const query = searchQuery.trim();
+    if (!query) return;
+
+    // If query looks like a link, fetch it directly
+    if (query.includes('cifraclub.com.br') || query.startsWith('http://') || query.startsWith('https://') || query.startsWith('www.')) {
+      handleFetchUrl(query);
+      return;
+    }
 
     setIsSearching(true);
     setErrorMsg(null);
     setSearchResults([]);
 
     try {
-      const res = await fetch(`/api/cifraclub/search?q=${encodeURIComponent(searchQuery.trim())}`);
+      const res = await fetch(`/api/cifraclub/search?q=${encodeURIComponent(query)}`);
       const text = await res.text();
       let data: any = {};
       try {
